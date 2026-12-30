@@ -17,6 +17,7 @@ One line per drawing, in the same stream as click and type (docs/draw.md):
     erase @id | erase X Y W H    clear
     answer "markdown"            answer #N "..." | answer X Y "..."   (the written
                                   answer card: headings, lists, code, \\n for lines)
+    grid, picture, screen, flow   (whole drawings: board_draw.py)
 
 Options after the geometry and text, in any order: `@id` (or `id=name`)
 names a drawing so a later line with the same id replaces it and `erase @id`
@@ -38,6 +39,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import board_draw
+
 # Verbs the model writes. `highlight` stays its own verb (an older client
 # draws it); `box` is the same shape.
 SHAPES = (
@@ -56,6 +59,7 @@ SHAPES = (
     "marker",
     "erase",
     "answer",
+    *board_draw.VERBS,
 )
 DRAW_VERBS = set(SHAPES) | {"clear"}
 DRAW_ALIASES = {
@@ -174,6 +178,8 @@ NEEDS_TEXT = {"label", "card", "text", "answer"}
 WIDTHS = {"line", "arrow", "stroke", "pen", "marker", "box", "highlight", "circle", "ellipse"}
 ICONS = {"label", "card", "step", "answer"}
 PACED = {"stroke", "pen", "marker"}
+FILLS = {"box", "ellipse", "circle", "grid"}
+SIZES = {"label", "text"}
 
 
 @dataclass
@@ -263,6 +269,16 @@ def _options(verb: str, opts: list[str]) -> dict[str, Any] | Bad:
                 out["color"] = c.lower()
             else:
                 return Bad(f"unknown color {c!r}: use a name ({', '.join(COLORS[:6])}...) or #RRGGBB")
+        elif key == "fill" and eq and verb in FILLS:
+            fill = board_draw.fill_color(value)
+            if fill is None:
+                return Bad(f"unknown fill {value!r}: use a name ({', '.join(COLORS[:6])}...) or #RRGGBB")
+            out["fill"] = fill
+        elif key == "size" and eq and verb in SIZES:
+            size = _number(value)
+            if size is None or not 8 <= size <= 120:
+                return Bad("size must be 8-120")
+            out["size"] = size
         elif key == "icon" and eq and verb in ICONS:
             if not _ICON.fullmatch(value):
                 return Bad(f"bad icon {value!r}: an SF Symbol name like star.fill")
@@ -299,6 +315,8 @@ def parse(verb: str, verb_word: str, rest: str, raw: str, index: int, in_bounds,
 
     if verb == "clear":
         return command_cls("clear", {}, "clear", index, source=raw if raw != "clear" else None) if not rest else None
+    if verb in board_draw.VERBS:
+        return board_draw.parse(verb, rest, raw, index, bad, size, command_cls)
     toks = tokens(rest)
     if isinstance(toks, Bad):
         return bad(toks.reason)
@@ -455,6 +473,8 @@ def format_line(cmd) -> str:
 
     a = cmd.args
     verb = base_verb(cmd.verb)
+    if verb in board_draw.VERBS:
+        return board_draw.format_line(cmd)
     parts = [verb]
     if verb == "step":
         parts.append(str(a["n"]))
@@ -479,6 +499,10 @@ def format_line(cmd) -> str:
         parts.append("@" + a["id"])
     if "color" in a:
         parts.append(f"color={a['color']}")
+    if "fill" in a:
+        parts.append(f"fill={a['fill']}")
+    if "size" in a:
+        parts.append(f"size={a['size']}")
     if "icon" in a:
         parts.append(f"icon={a['icon']}")
     if "width" in a:

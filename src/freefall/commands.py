@@ -38,7 +38,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Union
 
-from . import draw
+from . import board_draw, draw
 from .act.keys import MODIFIERS, normalize_key, parse_combo
 from .open_links import link_error
 
@@ -642,6 +642,7 @@ class LineParser:
     prose: list[str] = field(default_factory=list)
     space: str = PIXELS
     elements: Any = None  # the element table shown to the model this turn
+    picture: str = ""  # a `picture` line whose SVG goes on over more lines
 
     def __post_init__(self) -> None:
         if self.space not in COORDINATE_SPACES:
@@ -661,9 +662,19 @@ class LineParser:
 
     def flush(self) -> list[Parsed]:
         line, self.buffer = self.buffer, ""
+        if self.picture and "</svg>" not in line.lower():
+            line, self.picture = f"{self.picture} {line}", ""
+            self.count += 1
+            return [Rejected(line, "the picture's <svg> never closes", self.count - 1)]
         return self._line(line) if line.strip() else []
 
     def _line(self, line: str) -> list[Parsed]:
+        if self.picture or board_draw.opens_picture(line):
+            line = f"{self.picture} {line.strip()}" if self.picture else line
+            if "</svg>" not in line.lower():
+                self.picture = line
+                return []
+            self.picture = ""
         stripped = line.strip()
         if stripped.startswith("```"):
             self.in_fence = not self.in_fence

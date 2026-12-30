@@ -50,8 +50,8 @@ from .. import __version__
 from .base import Delta, Frame, Message, ProviderError, StreamTiming, ToolSpec
 
 TOOL_NAME = "freefall_commands"
-MAX_LINES_PER_CALL = 24
-MAX_LINE_CHARS = 2000
+MAX_LINES_PER_CALL = 200
+MAX_LINE_CHARS = 26_000  # one `picture` line holds a whole drawing (board_draw.MAX_SVG)
 
 TOOL_DESCRIPTION = (
     "Hand Freefall the next command lines to run on the user's Mac. Each string is one command in the "

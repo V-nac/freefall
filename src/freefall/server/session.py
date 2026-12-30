@@ -23,6 +23,7 @@ from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..brain import BrainConfig
+from ..brain.board_prompt import board_prompt_enabled
 from ..brain.loop import REFUSED_STUCK
 from ..brain.prompt import BACKGROUND_HINT
 from ..commands import PIXELS
@@ -48,6 +49,8 @@ HEADER = struct.Struct(">BdI")
 OVERLAY_CHARS = 40  # the app's overlay label (CompanionNotice.limit)
 ACTION_TIMES_KEPT = 200
 MODES = {"dry-run", "background", "drive", "guide"}
+BOARD_MAX_TOKENS = 8000  # one reply holds a whole illustration
+BOARD_STATE_CHARS = 6000  # the drawings the user selected on the board
 GUIDE_HISTORY = 6  # earlier question/answer pairs a Guide follow-up sees
 # Planners with a local process to start before the first request (Codex's
 # app-server). HTTP providers already reuse one pooled connection.
@@ -995,6 +998,7 @@ class Session:
         sink = WireSink(self, scripted=planning and scripted(provider or cfg.provider))
         sink.held.keys = list(self.state.get("held", []))
         guide = self.mode == "guide"
+        board = guide and "draw" in self.capabilities and not self.local and board_prompt_enabled()
         b = SessionBrain(
             provider=model or get_provider(provider or cfg.provider, cfg),
             decider=decision,
@@ -1014,12 +1018,13 @@ class Session:
                 dry_run=self.mode == "dry-run",
                 max_turns=cfg.turns_for(self.mode),
                 max_seconds=cfg.max_seconds,
-                max_tokens=cfg.max_tokens,
+                max_tokens=max(cfg.max_tokens, BOARD_MAX_TOKENS) if board else cfg.max_tokens,
                 frames_per_turn=cfg.frames_per_turn,
                 app_response_timeout_s=cfg.app_response_timeout_s,
                 coordinate_space=cfg.coordinate_space,
                 language=cfg.stt_language,
                 guide=guide,
+                board=board,
                 platform=self.platform,
                 app_client=not self.local,
                 background=self.mode == "background",
@@ -1040,7 +1045,9 @@ class Session:
         # element table. drive_consent is not the planner's business either.
         state_hint = {k: v for k, v in self.state.items() if k not in ("ax_focus", "drive_consent")}
         if state_hint:
-            b.hints.append("Client state (untrusted): " + json.dumps(state_hint)[:1024])
+            b.hints.append(
+                "Client state (untrusted): " + json.dumps(state_hint)[: BOARD_STATE_CHARS if board else 1024]
+            )
         if planning and self.memory:
             hint = memory_hint(self.memory)
             b.hints.append(hint)
@@ -1251,6 +1258,8 @@ class Session:
                 shown = "; ".join(b.confirmed)
                 self.guide_history.append((t.title[:300], shown[:600] or "(nothing)"))
                 del self.guide_history[:-GUIDE_HISTORY]
+                if b.cfg.board and b.unfinished:
+                    await self.emit("say", text="Part of that drawing is missing. Ask me to finish it.")
             else:
                 said = " ".join(b.said[-2:])
                 outcome = result.summary or said or result.status

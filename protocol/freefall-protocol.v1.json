@@ -42,7 +42,8 @@
       "pen X Y DX DY [DX DY ...] | marker X Y DX DY [...]   (ink drawn at a pace from X Y, 1-64 relative moves; marker is a highlighter)",
       "erase @id | erase X Y W H",
       "clear",
-      "answer \"markdown\" | answer #N \"...\" | answer X Y \"...\"   (written answer card, up to 4000 chars)"
+      "answer \"markdown\" | answer #N \"...\" | answer X Y \"...\"   (written answer card, up to 4000 chars)",
+      "grid X Y W H count=N [cols=N] [\"label\"] | picture X Y W H <svg ...>...</svg> | screen X Y W H phone|browser \"title\" \"kind: text\" ... | flow X Y W H right|down \"A -> B: label\" ...   (whole drawings a whiteboard client lays out: src/freefall/board_draw.py; only the board prompt names them, the macOS client does not draw them)"
     ],
     "options": {
       "@id": "1-24 of [A-Za-z0-9_-]; a later line with the same id replaces the drawing, erase @id removes it",
@@ -54,7 +55,7 @@
       "straight": "an arrow without its curve"
     },
     "limits": {
-      "brain": "at most 12 draw lines per model turn, 24 per 10 s, 8 kept drawings, 2 answer cards per turn; over a limit the line is refused with feedback and the run goes on",
+      "brain": "at most 12 draw lines per model turn, 24 per 10 s, 8 kept drawings, 2 answer cards per turn; over a limit the line is refused with feedback and the run goes on; on a whiteboard (FREEFALL_GUIDE_PROMPT=board) 300 per turn, 600 per 10 s and 5000 kept",
       "client": "at most 24 drawings on screen (the oldest one not kept fades first) and 8 kept (draw_limit); never over a secure text field (draw_secure_field: only the field's frame is read, never its value); drawing turned off by the user (draw_paused)"
     },
     "user": "One Esc clears every drawing (draw.event cleared); Esc twice still stops everything. A click on a drawing's outline, label or close button dismisses it; its context menu erases it or every drawing in its window. Drawings on a window or element follow it when it moves (draw.event moved).",

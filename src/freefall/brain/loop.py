@@ -171,6 +171,11 @@ def sends_keys(cmd: Command) -> bool:
     return cmd.verb == "hold" and cmd.args.get("key") != "mouse"
 
 
+# A whiteboard holds many drawings; these only stop a model that never ends.
+BOARD_BUDGET = {"per_turn": 300, "per_window": 600, "max_kept": 5000}
+BOARD_FINISH_TURNS = 2
+
+
 @dataclass
 class BrainConfig:
     max_turns: int = 6
@@ -201,6 +206,10 @@ class BrainConfig:
     # The client's OS from session.create: macos, windows or linux. The
     # planner prompt names ctrl shortcuts instead of cmd off macOS.
     platform: str | None = None  # None: the brain's own OS (platforms.py)
+    # Guide on a whiteboard (board_prompt.py): drawings are the product, so
+    # the limits are high, one bad line does not stop the lines after it, and
+    # a drawing with refused or cut lines gets another turn to finish it.
+    board: bool = False
     # The client draws every shape, the answer card and ink (capability
     # `draw`). Off: only point and the four v1 ink lines go out; other draw
     # lines are refused here with feedback.
@@ -512,7 +521,8 @@ class Brain:
         # Verbs this turn ran (refused and denied lines included): a turn of
         # only say (and note/task) lines is a question to the user.
         self._turn_verbs: set[str] = set()
-        self.draw_budget = draw.DrawBudget()
+        self.draw_budget = draw.DrawBudget(**(BOARD_BUDGET if self.cfg.board else {}))
+        self.unfinished = False  # board: a line of this turn was refused, rejected or cut
         # Repeated-step guard: the action lines of this turn and of the last
         # turn that acted, and how many turns in a row repeated them.
         self._turn_actions: list[str] = []
@@ -766,6 +776,7 @@ class Brain:
         timing.dispatched_t = self.clock.now()
         timing.extra["verdict"] = "deny"
         timing.extra["soft"] = True
+        self.unfinished = True
         self.confirmed.append(f"{cmd.as_written} (not drawn: {why})")
         self.feedback.append(f"{cmd.as_written} not drawn: {why}")
         self.print(f"  NOT DRAWN {cmd.raw}: {why}")
@@ -1873,7 +1884,8 @@ class Brain:
                     self.print(f"rejected: {p.raw!r} ({p.reason})")
                     self.feedback.append(f"rejected {p.raw!r}: {p.reason}")
                     self._log("rejected", raw=p.raw, reason=p.reason)
-                    rejected = True
+                    rejected = not self.cfg.board
+                    self.unfinished = True
                     continue
                 n_cmds += 1
                 self._turn_commands = n_cmds  # a line went to the dispatcher: this turn is never planned again
@@ -1941,7 +1953,8 @@ class Brain:
                     # line: `click 640 300` cut to `click 640 3` is a valid
                     # command the model never meant. The finished lines ran.
                     cut = parser.buffer.strip()
-                    parser.buffer = ""
+                    parser.buffer = parser.picture = ""
+                    self.unfinished = True
                     self.print(f"reply cut at the token limit: {cut[:80]!r} did not run")
                     self._log("reply_cut", turn=turn, raw=cut)
                     self.feedback.append(
@@ -2405,7 +2418,7 @@ class Brain:
                 self._hold = asyncio.Event()
                 early = asyncio.create_task(self._early_done())
             self._turn_mutated = False
-            self._inspected = self._showed = self._refused_turn = False
+            self._inspected = self._showed = self._refused_turn = self.unfinished = False
             self._turn_strokes = self._stroke_points = 0
             self._stroke_capped = False
             self._turn_verbs = set()
@@ -2491,6 +2504,13 @@ class Brain:
             if self.killswitch.stopped:  # also when a line stopped it after the stream ended
                 result.status, result.summary = "stopped", self.killswitch.reason or "stopped"
                 break
+            if self.cfg.board and self._showed and self.unfinished and turn <= BOARD_FINISH_TURNS:
+                self._done_summary = None
+                self.feedback.append(
+                    "Every other line was drawn and stays on the board. Write only the missing part now, corrected."
+                )
+                await self._settle()
+                continue
             if self.cfg.guide and self._showed and (self._done_summary is not None or not self._inspected):
                 # Answered (or nothing more to look at): the user acts next.
                 # Nothing changed on screen, so there is nothing to verify.
