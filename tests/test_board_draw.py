@@ -25,6 +25,7 @@ def one(line, w=1200, h=800):
     "line, wire",
     [
         ('grid 50 50 900 500 count=200 "$20" fill=lightblue @m', 'grid 50 50 900 500 count=200 "$20" @m fill=blue'),
+        ('grid 9 9 90 50 count=2 "" "Two" @m', 'grid 9 9 90 50 count=2 "" "Two" @m'),
         ("grid 50 50 900 500 rows=10 cols=20", "grid 50 50 900 500 count=200 cols=20"),
         ('grid 1000 700 900 500 count=7 "{n}"', 'grid 1000 700 200 100 count=7 "{n}"'),
         ('screen 10 10 300 600 "Hi" "button: Go" @s', 'screen 10 10 300 600 phone "Hi" "button: Go" @s'),
@@ -107,7 +108,7 @@ def test_the_chatgpt_tool_passes_a_long_picture_whole():
 def test_every_example_in_the_board_prompt_is_a_valid_line():
     block = BOARD_PROMPT.split("Examples:\n")[1].split("\nHow to work")[0]
     lines = [line for line in block.splitlines() if line and not line.startswith("User asks")]
-    assert len(lines) == 5
+    assert len(lines) == 4
     for line in lines:
         assert isinstance(one(line), Command), line
 

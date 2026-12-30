@@ -3,7 +3,8 @@
 One line describes the drawing and the client lays it out, so a small model
 never computes positions:
 
-    grid X Y W H count=N [cols=N] ["label"]     N equal boxes; {n} is the box's number
+    grid X Y W H count=N [cols=N] ["label" ["caption"]]   N equal boxes; {n} is the box's number,
+                                                the caption goes under them
     picture X Y W H <svg viewBox="...">...</svg>   an illustration
     screen X Y W H phone|browser "title" "kind: text" ...   a wireframe, top to bottom
     flow X Y W H [right|down] "A -> B: label" ...           a diagram, arranged by the client
@@ -140,7 +141,8 @@ def parse(verb: str, rest: str, raw: str, index: int, bad, size, command_cls):
     options = draw._options(verb, opts)
     if isinstance(options, draw.Bad):
         return bad(options.reason)
-    words = [word for word in words if word]
+    if verb != "grid":
+        words = [word for word in words if word]
     if verb == "grid":
         if "count" not in numbers and {"rows", "cols"} <= numbers.keys():
             numbers["count"] = numbers["rows"] * numbers["cols"]
@@ -153,6 +155,8 @@ def parse(verb: str, rest: str, raw: str, index: int, bad, size, command_cls):
             args["cols"] = -(-numbers["count"] // numbers["rows"])
         if words:
             args["label"] = words[0][:40]
+        if len(words) > 1:
+            args["caption"] = words[1]
     elif verb in ("screen", "flow"):
         if not words or verb == "flow" and not any("->" in word or "→" in word for word in words):
             return bad(_NEEDS[verb])
@@ -173,7 +177,7 @@ def format_line(cmd) -> str:
     out = [cmd.verb, *(str(a[k]) for k in ("x", "y", "w", "h"))]
     out += [f"{k}={a[k]}" for k in ("count", "cols") if k in a]
     out += [a[k] for k in ("svg", "kind") if k in a]
-    out += [quote(word) for word in ([a["label"]] if "label" in a else a.get("parts", []))]
+    out += [quote(word) for word in a.get("parts", [a[k] for k in ("label", "caption") if k in a])]
     if "id" in a:
         out.append("@" + a["id"])
     out += [f"{k}={a[k]}" for k in ("color", "fill") if k in a]
