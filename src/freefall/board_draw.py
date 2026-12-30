@@ -23,6 +23,7 @@ MAX_SVG = 24_000
 MAX_PARTS = 40
 MAX_PART_CHARS = 200
 _SVG_NS = "http://www.w3.org/2000/svg"
+_SVG_END = re.compile(r"</svg\s*>", re.I)
 _SVG_TAGS = {
     "svg", "g", "defs", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan",
     "linearGradient", "radialGradient", "stop", "clipPath",
@@ -40,6 +41,10 @@ _NEEDS = {
 
 def opens_picture(line: str) -> bool:
     return re.match(r"\s*picture\b.*<svg\b", line, re.I | re.S) is not None
+
+
+def closes_picture(line: str) -> bool:
+    return _SVG_END.search(line) is not None
 
 
 def fill_color(value: str) -> str | None:
@@ -67,10 +72,16 @@ def clean_svg(source: str) -> str | ValueError:
         return ValueError(f"the picture's SVG is broken ({exc})")
 
     def visit(el) -> None:
+        el.tag = el.tag.rsplit("}", 1)[-1]  # one namespace, declared once on the root
         for name in list(el.attrib):
             value = el.attrib[name]
-            local = name.rsplit("}", 1)[-1].lower()
-            if local.startswith("on") or local == "href" or re.search(r"url\((?!\s*['\"]?#)|javascript:", value, re.I):
+            local = name.lower()
+            if (
+                name.startswith("{")
+                or local.startswith("on")
+                or local == "href"
+                or re.search(r"url\((?!\s*['\"]?#)|javascript:", value, re.I)
+            ):
                 del el.attrib[name]
         for child in list(el):
             tag = child.tag.rsplit("}", 1)[-1] if isinstance(child.tag, str) else ""
@@ -87,9 +98,7 @@ def clean_svg(source: str) -> str | ValueError:
         root.set("viewBox", f"0 0 {size[0]} {size[1]}")
     if len(root) == 0:
         return ValueError("the picture is empty")
-    if not root.tag.startswith("{"):
-        root.set("xmlns", _SVG_NS)
-    ET.register_namespace("", _SVG_NS)
+    root.set("xmlns", _SVG_NS)
     return " ".join(ET.tostring(root, encoding="unicode").split())
 
 

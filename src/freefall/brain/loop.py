@@ -1940,6 +1940,7 @@ class Brain:
                     parser.feed(chunk)
             else:
                 if guard.missing:
+                    self.unfinished = True
                     # A gap that was never filled: the lines after it never run.
                     self.print(f"reply incomplete: {guard.missing} chunk(s) arrived after a gap that never filled")
                     self._log("stream_gap", turn=turn, waiting=guard.missing)

@@ -83,6 +83,19 @@ def test_a_picture_may_span_lines_and_the_next_line_still_runs():
     assert pic.verb == "picture" and pic.args["id"] == "cat" and caption.verb == "text"
 
 
+def test_a_spaced_closing_tag_ends_the_picture():
+    pic, box = parse_all(f"picture 10 10 300 300 {SVG[:-1]} >\nbox 1 1 5 5\n", width=1200, height=800)
+    assert pic.verb == "picture" and box.verb == "box"
+
+
+def test_mixed_namespaces_are_declared_once():
+    svg = one(
+        'picture 1 1 300 300 <svg viewBox="0 0 9 9" xmlns:x="http://www.w3.org/2000/svg">'
+        '<x:rect width="3" height="3"/></svg>'
+    ).args["svg"]
+    assert svg.count("xmlns") == 1 and "<rect" in svg
+
+
 def test_an_unfinished_picture_is_rejected():
     (p,) = parse_all('picture 10 10 300 300 <svg viewBox="0 0 9 9">\n<circle', width=1200, height=800)
     assert isinstance(p, Rejected)

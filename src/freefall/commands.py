@@ -662,7 +662,7 @@ class LineParser:
 
     def flush(self) -> list[Parsed]:
         line, self.buffer = self.buffer, ""
-        if self.picture and "</svg>" not in line.lower():
+        if self.picture and not board_draw.closes_picture(line):
             line, self.picture = f"{self.picture} {line}", ""
             self.count += 1
             return [Rejected(line, "the picture's <svg> never closes", self.count - 1)]
@@ -671,7 +671,7 @@ class LineParser:
     def _line(self, line: str) -> list[Parsed]:
         if self.picture or board_draw.opens_picture(line):
             line = f"{self.picture} {line.strip()}" if self.picture else line
-            if "</svg>" not in line.lower():
+            if not board_draw.closes_picture(line):
                 self.picture = line
                 return []
             self.picture = ""
